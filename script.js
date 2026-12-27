@@ -1,145 +1,131 @@
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => document.querySelectorAll(selector);
+const root = document.documentElement;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-var timeout;
+// Storage can be blocked, so wrap it safely
+const store = {
+  get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, value); } catch {} }
+};
 
-const scroll = new LocomotiveScroll({
-    el: document.querySelector("#main"),
-    smooth: true,
+// 1. Light / dark theme, remembered between visits
+if (store.get("theme") === "light") root.classList.add("light");
+$(".theme-btn").addEventListener("click", () => {
+  const light = root.classList.toggle("light");
+  store.set("theme", light ? "light" : "dark");
 });
 
-// Hero animation
-function firstPageAnim() {
-    var tl = gsap.timeline();
+// 2. Live styling playground using CSS variables
+function restyle() {
+  const hue = $("#hue").value;
+  const radius = $("#radius").value;
+  root.style.setProperty("--hue", hue);
+  root.style.setProperty("--radius", `${radius}px`);
+  $("#css-out").textContent = `:root { --hue: ${hue}; --radius: ${radius}px; }`;
+}
+$("#hue").addEventListener("input", restyle);
+$("#radius").addEventListener("input", restyle);
+restyle();
 
-    tl.from("#nav", {
-        y: "-10",
-        opacity: 0,
-        duration: 1.5,
-        ease: "expo.inOut",
-    })
-    .to(".boundingelem", {
-        y: 0,
-        ease: "expo.inOut",
-        duration: 2,
-        delay: -1,
-        stagger: 0.2,
-    })
-    .from("#herofooter", {
-        y: -10,
-        opacity: 0,
-        duration: 1.5,
-        delay: -1,
-        ease: "expo.inOut",
+// 3. Typing effect
+const words = ["move.", "respond.", "feel alive.", "fit any screen."];
+let word = 0, length = words[0].length, deleting = true;
+function type() {
+  length += deleting ? -1 : 1;
+  $(".typed").textContent = words[word].slice(0, length);
+  let wait = deleting ? 50 : 100;
+  if (length === 0) { deleting = false; word = (word + 1) % words.length; }
+  else if (!deleting && length === words[word].length) { deleting = true; wait = 1800; }
+  setTimeout(type, wait);
+}
+if (!calm) setTimeout(type, 1800);
+
+// 4. Mobile menu
+const menu = $(".menu-btn");
+const links = $(".links");
+function setMenu(open) {
+  links.classList.toggle("open", open);
+  menu.setAttribute("aria-expanded", open);
+}
+menu.addEventListener("click", () => setMenu(!links.classList.contains("open")));
+links.addEventListener("click", () => setMenu(false));
+
+// 5. Scroll progress bar and active nav link
+function onScroll() {
+  const max = root.scrollHeight - innerHeight;
+  $(".progress").style.transform = `scaleX(${max ? scrollY / max : 0})`;
+  let current = "";
+  $$("main section").forEach((section) => {
+    if (section.getBoundingClientRect().top < innerHeight / 2) current = section.id;
+  });
+  $$(".links a").forEach((a) => a.classList.toggle("active", a.hash === `#${current}`));
+}
+addEventListener("scroll", onScroll, { passive: true });
+onScroll();
+
+// 6. Reveal content as it enters the screen
+if ("IntersectionObserver" in window) {
+  root.classList.add("js");
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("show");
+      observer.unobserve(entry.target);
     });
+  }, { threshold: 0.15 });
+  $$(".project, .skills, .about > div").forEach((el) => {
+    el.classList.add("reveal");
+    observer.observe(el);
+  });
 }
 
-firstPageAnim();
-
-// Mouse follower
-var minicircle = document.querySelector("#minicircle");
-
-var xscale = 1;
-var yscale = 1;
-
-var xprev = 0;
-var yprev = 0;
-
-window.addEventListener("mousemove", function (dets) {
-
-    clearTimeout(timeout);
-
-    xscale = gsap.utils.clamp(0.8, 1.2, 1 + Math.abs(dets.clientX - xprev) * 0.01);
-    yscale = gsap.utils.clamp(0.8, 1.2, 1 + Math.abs(dets.clientY - yprev) * 0.01);
-
-    xprev = dets.clientX;
-    yprev = dets.clientY;
-
-    gsap.to(minicircle, {
-        x: dets.clientX,
-        y: dets.clientY,
-        scaleX: xscale,
-        scaleY: yscale,
-        duration: 0.3,
-        ease: "power3.out"
-    });
-
-    timeout = setTimeout(function () {
-        gsap.to(minicircle, {
-            scaleX: 1,
-            scaleY: 1,
-            duration: 0.3
-        });
-    }, 100);
+// 7. 3D tilt on project screenshots
+if (!calm) $$(".shot").forEach((card) => {
+  card.addEventListener("pointermove", (e) => {
+    const box = card.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width - 0.5;
+    const y = (e.clientY - box.top) / box.height - 0.5;
+    card.style.transform = `perspective(900px) rotateY(${x * 10}deg) rotateX(${-y * 10}deg)`;
+  });
+  card.addEventListener("pointerleave", () => (card.style.transform = ""));
 });
 
-// Project image hover effect
-document.querySelectorAll(".elem").forEach(function (elem) {
-
-    var rotate = 0;
-    var diffrot = 0;
-
-    var image = elem.querySelector("img");
-
-    elem.addEventListener("mouseleave", function () {
-        gsap.to(image, {
-            opacity: 0,
-            ease: "power3.out",
-            duration: 0.5,
-        });
-    });
-
-    elem.addEventListener("mousemove", function (dets) {
-
-        var rect = elem.getBoundingClientRect();
-
-        var diff = dets.clientY - rect.top;
-        var diffX = dets.clientX - rect.left;
-
-        diffrot = dets.clientX - rotate;
-        rotate = dets.clientX;
-
-        gsap.to(image, {
-            opacity: 1,
-            ease: "power3.out",
-            top: diff,
-            left: diffX,
-            rotate: gsap.utils.clamp(-20, 20, diffrot * 0.5),
-        });
-    });
+// 8. Spotlight that follows the mouse on skill cards
+$$(".skills li").forEach((card) => {
+  card.addEventListener("pointermove", (e) => {
+    const box = card.getBoundingClientRect();
+    card.style.setProperty("--x", `${e.clientX - box.left}px`);
+    card.style.setProperty("--y", `${e.clientY - box.top}px`);
+  });
 });
 
-// Update smooth scrolling after images load
-window.addEventListener("load", function () {
-    scroll.update();
-});
-//my skills section animation
-
-// MY SKILLS ANIMATION
-
-const skillCards = document.querySelectorAll(".skill-box");
-
-const skillObserver = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-            gsap.fromTo(entry.target,
-                {
-                    y: 50,
-                    opacity: 0
-                },
-                {
-                    y: 0,
-                    opacity: 1,
-                    duration: 0.8,
-                    ease: "power3.out"
-                }
-            );
-
-            skillObserver.unobserve(entry.target);
-        }
-    });
-}, {
-    threshold: 0.15
+// 9. Copy email to clipboard
+$("#copy").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText("sangrammore322@gmail.com");
+    button.textContent = "Email copied";
+  } catch {
+    button.textContent = "Copy failed, please select the address";
+  }
+  setTimeout(() => (button.textContent = "Copy email"), 2500);
 });
 
-skillCards.forEach((card) => {
-    skillObserver.observe(card);
+// 10. Open and close the style panel in the corner
+$(".style-btn").addEventListener("click", (e) => {
+  const panel = $(".controls");
+  panel.hidden = !panel.hidden;
+  e.currentTarget.setAttribute("aria-expanded", !panel.hidden);
+});
+
+// 11. Repeat the skills strip so it loops without a gap
+const strip = $(".marquee div");
+strip.innerHTML += strip.innerHTML;
+
+// 12. Ring that follows the mouse
+if (!calm) addEventListener("pointermove", (e) => {
+  const ring = $(".cursor");
+  ring.style.opacity = 1;
+  ring.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
 });
